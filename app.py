@@ -3,6 +3,7 @@ import re
 from datetime import date
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from report_generator import generate_excel_report
@@ -19,6 +20,7 @@ from transaction_manager import (
     update_transaction,
     delete_transaction,
 )
+from sample_data import seed_sample_data
 
 # ------------------------------------------------------------------
 # PAGE SETUP
@@ -30,25 +32,110 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+seed_sample_data()
+
 # ------------------------------------------------------------------
-# DESIGN TOKENS
-# Direction: an Indian bank passbook. Passbook-blue ink, a marigold
-# highlight, ruled ledger rows with Money in / Money out / Balance.
+# THEME PRESETS
+# Add or tweak any theme here — the UI and Plotly graphs adapt automatically.
 # ------------------------------------------------------------------
-INK = "#1B2A6B"
-GOLD = "#F2A900"
-GOOD = "#1F7A4D"
-BAD = "#B8392B"
-WARN = "#D9962B"
-TEXT = "#161A22"
-MUTED = "#5F6672"
+THEMES = {
+    "Navy": {
+        "ink": "#1B2A6B",
+        "ink_hover": "#141F52",
+        "btn_text": "#FFFFFF",
+        "gold": "#F2A900",
+        "bg": "#F3F4F1",
+        "surface": "#FFFFFF",
+        "text": "#161A22",
+        "muted": "#5F6672",
+        "line": "#DADDD5",
+        "hover_bg": "#F0F2EC",
+        "bar_track": "#E6E8E0",
+        "good": "#1F7A4D",
+        "bad": "#B8392B",
+        "warn": "#D9962B",
+        "warn_text": "#8A5A00",
+        "spark_fill": "rgba(27, 42, 107, 0.08)",
+        "is_dark": False,
+    },
+    "Emerald": {
+        "ink": "#0F4C3A",
+        "ink_hover": "#0A3629",
+        "btn_text": "#FFFFFF",
+        "gold": "#E07A5F",
+        "bg": "#F7F8F6",
+        "surface": "#FFFFFF",
+        "text": "#111827",
+        "muted": "#6B7280",
+        "line": "#E2E5DF",
+        "hover_bg": "#F0F4F2",
+        "bar_track": "#E5E7EB",
+        "good": "#15803D",
+        "bad": "#DC2626",
+        "warn": "#D97706",
+        "warn_text": "#B45309",
+        "spark_fill": "rgba(15, 76, 58, 0.08)",
+        "is_dark": False,
+    },
+    "Royal Plum": {
+        "ink": "#5B21B6",
+        "ink_hover": "#4C1D95",
+        "btn_text": "#FFFFFF",
+        "gold": "#EC4899",
+        "bg": "#FAF8FC",
+        "surface": "#FFFFFF",
+        "text": "#1E1B4B",
+        "muted": "#64748B",
+        "line": "#E9E5F0",
+        "hover_bg": "#F3EFFE",
+        "bar_track": "#EDE9FE",
+        "good": "#059669",
+        "bad": "#E11D48",
+        "warn": "#D97706",
+        "warn_text": "#B45309",
+        "spark_fill": "rgba(91, 33, 182, 0.08)",
+        "is_dark": False,
+    },
+    "Dark": {
+        "ink": "#34D399",
+        "ink_hover": "#10B981",
+        "btn_text": "#06281E",
+        "gold": "#F59E0B",
+        "bg": "#0F172A",
+        "surface": "#1E293B",
+        "text": "#F8FAFC",
+        "muted": "#94A3B8",
+        "line": "#334155",
+        "hover_bg": "#263348",
+        "bar_track": "#334155",
+        "good": "#4ADE80",
+        "bad": "#F87171",
+        "warn": "#FBBF24",
+        "warn_text": "#FDE68A",
+        "spark_fill": "rgba(52, 211, 153, 0.14)",
+        "is_dark": True,
+    },
+}
+
+if "theme_choice" not in st.session_state:
+    st.session_state["theme_choice"] = "Navy"
+
+t = THEMES[st.session_state["theme_choice"]]
+
+INK = t["ink"]
+GOLD = t["gold"]
+GOOD = t["good"]
+BAD = t["bad"]
+WARN = t["warn"]
+TEXT = t["text"]
+MUTED = t["muted"]
 
 CAT_COLORS = {
-    "Salary": "#1F7A4D",
-    "Food": "#D9962B",
+    "Salary": GOOD,
+    "Food": WARN,
     "Travel": "#2E7FB8",
     "Shopping": "#B4538A",
-    "Education": "#1B2A6B",
+    "Education": INK,
     "Bills": "#6B7385",
     "Health": "#3AA6A0",
     "Other": "#9AA0AA",
@@ -69,180 +156,228 @@ NAV = [
     "Export Reports",
 ]
 
-CSS = """
+DARK_WIDGET_CSS = (
+    f"""
+    [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"], textarea {{
+      background-color: {t['bg']} !important;
+      color: {t['text']} !important;
+      border-color: {t['line']} !important;
+    }}
+    [data-baseweb="input"] input, [data-baseweb="base-input"] input, textarea {{
+      color: {t['text']} !important;
+    }}
+    [data-baseweb="popover"] > div, [role="listbox"] {{
+      background-color: {t['surface']} !important;
+      color: {t['text']} !important;
+      border: 1px solid {t['line']} !important;
+    }}
+    [role="option"]:hover {{
+      background-color: {t['hover_bg']} !important;
+    }}
+    .stButton > button, .stDownloadButton > button {{
+      background-color: {t['surface']};
+      color: {t['text']};
+    }}
+    [data-testid="stTabs"] [role="tab"] {{
+      color: {t['muted']};
+    }}
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] {{
+      color: {t['ink']};
+    }}
+    [data-testid="stExpander"] {{
+      background-color: {t['surface']};
+      border: 1px solid {t['line']};
+      border-radius: 8px;
+    }}
+    """
+    if t["is_dark"]
+    else ""
+)
+
+CSS = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap');
 
-:root {
-  --ink: #1B2A6B; --gold: #F2A900; --bg: #F3F4F1; --surface: #FFFFFF;
-  --text: #161A22; --muted: #5F6672; --line: #DADDD5;
-  --good: #1F7A4D; --bad: #B8392B; --warn: #D9962B;
-}
+:root {{
+  --ink: {t['ink']}; --gold: {t['gold']}; --bg: {t['bg']}; --surface: {t['surface']};
+  --text: {t['text']}; --muted: {t['muted']}; --line: {t['line']};
+  --good: {t['good']}; --bad: {t['bad']}; --warn: {t['warn']};
+  --hover-bg: {t['hover_bg']}; --bar-track: {t['bar_track']};
+}}
 
 html, body, .stApp, .stApp p, .stApp label, .stApp button, .stApp input,
-.stApp textarea, [data-baseweb="select"] div, [data-testid="stMarkdownContainer"] {
+.stApp textarea, [data-baseweb="select"] div, [data-testid="stMarkdownContainer"] {{
   font-family: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
-}
+}}
 .stApp h1, .stApp h2, .stApp h3, .page-head h1, .sec-title, .brand-name,
-.cell-value, .side-bal .v {
+.cell-value, .side-bal .v {{
   font-family: 'Bricolage Grotesque', 'Hanken Grotesk', sans-serif;
-}
-.stApp { background: var(--bg); color: var(--text); }
-#MainMenu, footer { visibility: hidden; }
-header[data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2.4rem; padding-bottom: 4rem; max-width: 1180px; }
-*:focus-visible { outline: 2px solid var(--gold) !important; outline-offset: 2px; }
+}}
+.stApp {{ background: var(--bg); color: var(--text); }}
+#MainMenu, footer {{ visibility: hidden; }}
+header[data-testid="stHeader"] {{ background: transparent; }}
+.block-container {{ padding-top: 1.5rem; padding-bottom: 4rem; max-width: 1180px; }}
+*:focus-visible {{ outline: 2px solid var(--gold) !important; outline-offset: 2px; }}
 
 /* ---------- Sidebar ---------- */
-[data-testid="stSidebar"] { background: var(--surface); border-right: 1px solid var(--line); }
-[data-testid="stSidebar"] > div:first-child { padding-top: .8rem; }
+[data-testid="stSidebar"] {{ background: var(--surface); border-right: 1px solid var(--line); }}
+[data-testid="stSidebar"] > div:first-child {{ padding-top: .8rem; }}
 
-/* Brand: title and description only */
-.brand {
+/* Brand */
+.brand {{
   border-left: 3px solid var(--gold);
   padding: .15rem 0 .15rem .85rem;
   margin: .4rem .4rem 1.6rem;
-}
-.brand-name {
+}}
+.brand-name {{
   color: var(--ink);
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -.02em;
-}
-.brand-sub {
+}}
+.brand-sub {{
   color: var(--muted);
   font-size: .86rem;
   line-height: 1.45;
   margin-top: .5rem;
   max-width: 24ch;
-}
+}}
 
 /* Navigation */
-[data-testid="stSidebar"] [role="radiogroup"] { gap: .1rem; }
-[data-testid="stSidebar"] [role="radiogroup"] label {
+[data-testid="stSidebar"] [role="radiogroup"] {{ gap: .15rem; }}
+[data-testid="stSidebar"] [role="radiogroup"] label {{
   width: 100%; padding: .6rem .85rem; border-radius: 6px; cursor: pointer;
-  transition: background .15s ease; }
-[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child { display: none !important; }
-[data-testid="stSidebar"] [role="radiogroup"] label p {
-  color: var(--muted); font-weight: 500; font-size: .95rem; margin: 0; }
-[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: #F0F2EC; }
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-  background: transparent !important; box-shadow: inset 3px 0 0 var(--gold) !important; }
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {
-  color: var(--ink); font-weight: 700; }
+  transition: background .15s ease; }}
+[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child {{ display: none !important; }}
+[data-testid="stSidebar"] [role="radiogroup"] label p {{
+  color: var(--muted); font-weight: 500; font-size: .95rem; margin: 0; }}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {{ background: var(--hover-bg); }}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {{
+  background: var(--hover-bg) !important; box-shadow: inset 3px 0 0 var(--gold) !important; }}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {{
+  color: var(--ink); font-weight: 700; }}
 
 /* Current balance */
-.side-bal { margin-top: 1.6rem; padding: 1rem .4rem 0; border-top: 1px solid var(--line); }
-.side-bal .l { color: var(--muted); font-size: .8rem; }
-.side-bal .v { color: var(--ink); font-weight: 700; font-size: 1.3rem; margin-top: 2px;
-  font-variant-numeric: tabular-nums; }
+.side-bal {{ margin-top: 1.6rem; padding: 1rem .4rem 0; border-top: 1px solid var(--line); }}
+.side-bal .l {{ color: var(--muted); font-size: .8rem; }}
+.side-bal .v {{ color: var(--ink); font-weight: 700; font-size: 1.35rem; margin-top: 2px;
+  font-variant-numeric: tabular-nums; }}
 
-/* ---------- Page header and sections ---------- */
-.page-head { margin-bottom: 1.5rem; }
-.page-head h1 { font-size: 2.1rem; font-weight: 700; letter-spacing: -.025em;
-  margin: 0; padding: 0; color: var(--ink); line-height: 1.15; }
-.page-head p { color: var(--muted); margin: .35rem 0 0; font-size: 1rem; max-width: 60ch; }
-.sec { border-top: 2px solid var(--ink); padding-top: .75rem; margin-bottom: .6rem; }
-.sec-title { font-size: 1.1rem; font-weight: 700; margin: 0; color: var(--text); letter-spacing: -.01em; }
-.sec-sub { color: var(--muted); font-size: .86rem; margin: .1rem 0 0; }
-.muted { color: var(--muted); }
+/* ---------- Top-right theme picker & page header ---------- */
+.st-key-top_theme [data-testid="stSelectbox"] {{ max-width: 150px; margin-left: auto; }}
+.st-key-top_theme [data-baseweb="select"] > div {{ min-height: 2rem; }}
+.st-key-top_theme [data-testid="stSelectbox"] svg {{ width: .9rem; height: .9rem; }}
+
+.page-head {{ margin-bottom: 1.5rem; }}
+.page-head h1 {{ font-size: 2.1rem; font-weight: 700; letter-spacing: -.025em;
+  margin: 0; padding: 0; color: var(--ink); line-height: 1.15; }}
+.page-head p {{ color: var(--muted); margin: .35rem 0 0; font-size: 1rem; max-width: 60ch; }}
+.sec {{ border-top: 2px solid var(--ink); padding-top: .75rem; margin-bottom: .6rem; }}
+.sec-title {{ font-size: 1.1rem; font-weight: 700; margin: 0; color: var(--text); letter-spacing: -.01em; }}
+.sec-sub {{ color: var(--muted); font-size: .86rem; margin: .1rem 0 0; }}
+.muted {{ color: var(--muted); }}
 
 /* ---------- Figure band ---------- */
-.band { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.band.dash { grid-template-columns: repeat(5, 1fr); }
-.cell { padding: 1rem 1.2rem; border-left: 1px solid var(--line); }
-.cell:first-child { border-left: none; }
-.cell-label { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.cell-value { font-size: 1.5rem; font-weight: 700; margin-top: .2rem;
-  font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
-.cell-hint { color: var(--muted); font-size: .8rem; margin-top: .25rem; }
-.cell.good .cell-value { color: var(--good); }
-.cell.bad .cell-value { color: var(--bad); }
-@media (max-width: 900px) {
-  .band.dash { grid-template-columns: 1fr 1fr; }
-}
-@media (max-width: 640px) {
-  .cell { border-left: none; border-top: 1px solid var(--line); }
-  .cell:first-child { border-top: none; }
-}
+.band {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04); }}
+.band.dash {{ grid-template-columns: repeat(5, 1fr); }}
+.cell {{ padding: 1rem 1.2rem; border-left: 1px solid var(--line); transition: background .15s ease; }}
+.cell:hover {{ background: var(--hover-bg); }}
+.cell:first-child {{ border-left: none; }}
+.cell-label {{ color: var(--muted); font-size: .85rem; font-weight: 500; }}
+.cell-value {{ font-size: 1.5rem; font-weight: 700; margin-top: .2rem; color: var(--text);
+  font-variant-numeric: tabular-nums; letter-spacing: -.015em; }}
+.cell-hint {{ color: var(--muted); font-size: .8rem; margin-top: .25rem; }}
+.cell.good .cell-value {{ color: var(--good); }}
+.cell.bad .cell-value {{ color: var(--bad); }}
+@media (max-width: 900px) {{
+  .band.dash {{ grid-template-columns: 1fr 1fr; }}
+}}
+@media (max-width: 640px) {{
+  .cell {{ border-left: none; border-top: 1px solid var(--line); }}
+  .cell:first-child {{ border-top: none; }}
+}}
 
 /* ---------- Ledger ---------- */
-.ledger .lhead, .ledger .lrow { display: grid; align-items: center; gap: .8rem;
-  grid-template-columns: 5.8rem 1fr 6.6rem 6.6rem 7.2rem; }
-.ledger .lhead { color: var(--muted); font-size: .8rem; font-weight: 600; padding: .35rem 0 .5rem;
-  border-bottom: 1px solid var(--line); }
-.ledger .lrow { padding: .7rem 0; border-bottom: 1px solid var(--line); }
-.ledger .lrow:last-child { border-bottom: none; }
-.ld { color: var(--muted); font-size: .84rem; font-variant-numeric: tabular-nums; }
-.lt { font-weight: 600; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lmain { min-width: 0; }
-.ls { color: var(--muted); font-size: .8rem; display: flex; align-items: center; gap: .4rem; margin-top: 1px; }
-.ls i, .cb-name i, .brow-name i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
-.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .93rem; }
-.num.in { color: var(--good); font-weight: 600; }
-.num.out { color: var(--bad); font-weight: 600; }
-.num.bal { color: var(--text); font-weight: 600; }
-.c-amt { display: none; }
-.ledger.compact .lhead { display: none; }
-.ledger.compact .lrow { grid-template-columns: 5.2rem 1fr auto; }
-.ledger.compact .c-in, .ledger.compact .c-out, .ledger.compact .c-bal { display: none; }
-.ledger.compact .c-amt { display: block; }
-@media (max-width: 720px) {
-  .ledger .lhead { display: none; }
-  .ledger .lrow { grid-template-columns: 4.6rem 1fr auto; }
-  .ledger .c-in, .ledger .c-out, .ledger .c-bal { display: none; }
-  .ledger .c-amt { display: block; }
-}
+.ledger .lhead, .ledger .lrow {{ display: grid; align-items: center; gap: .8rem;
+  grid-template-columns: 5.8rem 1fr 6.6rem 6.6rem 7.2rem; }}
+.ledger .lhead {{ color: var(--muted); font-size: .8rem; font-weight: 600; padding: .35rem 0 .5rem;
+  border-bottom: 1px solid var(--line); }}
+.ledger .lrow {{ padding: .7rem .35rem; border-bottom: 1px solid var(--line); border-radius: 4px;
+  transition: background .12s ease; }}
+.ledger .lrow:hover {{ background: var(--hover-bg); }}
+.ledger .lrow:last-child {{ border-bottom: none; }}
+.ld {{ color: var(--muted); font-size: .84rem; font-variant-numeric: tabular-nums; }}
+.lt {{ font-weight: 600; font-size: .95rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.lmain {{ min-width: 0; }}
+.ls {{ color: var(--muted); font-size: .8rem; display: flex; align-items: center; gap: .4rem; margin-top: 1px; }}
+.ls i, .brow-name i {{ display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }}
+.num {{ text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .93rem; }}
+.num.in {{ color: var(--good); font-weight: 600; }}
+.num.out {{ color: var(--bad); font-weight: 600; }}
+.num.bal {{ color: var(--text); font-weight: 600; }}
+.c-amt {{ display: none; }}
+.ledger.compact .lhead {{ display: none; }}
+.ledger.compact .lrow {{ grid-template-columns: 5.2rem 1fr auto; }}
+.ledger.compact .c-in, .ledger.compact .c-out, .ledger.compact .c-bal {{ display: none; }}
+.ledger.compact .c-amt {{ display: block; }}
+@media (max-width: 720px) {{
+  .ledger .lhead {{ display: none; }}
+  .ledger .lrow {{ grid-template-columns: 4.6rem 1fr auto; }}
+  .ledger .c-in, .ledger .c-out, .ledger .c-bal {{ display: none; }}
+  .ledger .c-amt {{ display: block; }}
+}}
 
-/* ---------- Category bars and budgets ---------- */
-.cb, .brow { padding: .7rem 0; border-bottom: 1px solid var(--line); }
-.cb:last-child, .brow:last-child { border-bottom: none; }
-.cb-top, .brow-head, .brow-foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
-.cb-top { font-size: .93rem; }
-.cb-name, .brow-name { font-weight: 600; display: flex; align-items: center; gap: .5rem; }
-.cb-amt { font-variant-numeric: tabular-nums; }
-.cb-amt em { color: var(--muted); font-style: normal; margin-left: .5rem; font-size: .82rem; }
-.bar { height: 6px; background: #E6E8E0; border-radius: 999px; overflow: hidden; margin-top: .5rem; }
-.fill { height: 100%; border-radius: 999px; }
-.fill.ok { background: var(--good); }
-.fill.warn { background: var(--warn); }
-.fill.over { background: var(--bad); }
-.brow-status { font-size: .82rem; font-weight: 700; }
-.brow-status.ok { color: var(--good); }
-.brow-status.warn { color: #8A5A00; }
-.brow-status.over { color: var(--bad); }
-.brow-foot { margin-top: .5rem; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+/* ---------- Budgets ---------- */
+.brow {{ padding: .7rem 0; border-bottom: 1px solid var(--line); }}
+.brow:last-child {{ border-bottom: none; }}
+.brow-head, .brow-foot {{ display: flex; justify-content: space-between; align-items: center; gap: .6rem; }}
+.brow-name {{ font-weight: 600; color: var(--text); display: flex; align-items: center; gap: .5rem; }}
+.bar {{ height: 6px; background: var(--bar-track); border-radius: 999px; overflow: hidden; margin-top: .5rem; }}
+.fill {{ height: 100%; border-radius: 999px; }}
+.fill.ok {{ background: var(--good); }}
+.fill.warn {{ background: var(--warn); }}
+.fill.over {{ background: var(--bad); }}
+.brow-status {{ font-size: .82rem; font-weight: 700; }}
+.brow-status.ok {{ color: var(--good); }}
+.brow-status.warn {{ color: {t['warn_text']}; }}
+.brow-status.over {{ color: var(--bad); }}
+.brow-foot {{ margin-top: .5rem; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }}
 
 /* ---------- Insights and empty states ---------- */
-.insight { border-left: 3px solid var(--gold); background: var(--surface); border-radius: 0 8px 8px 0;
-  padding: .85rem 1.1rem; margin-bottom: .6rem; line-height: 1.55; max-width: 75ch; }
-.empty { border: 1.5px dashed #BFC4B8; border-radius: 10px; padding: 2.2rem 1.5rem; text-align: left;
-  background: rgba(255,255,255,.55); margin-bottom: .8rem; }
-.empty .t { font-weight: 700; font-size: 1.1rem; font-family: 'Bricolage Grotesque', sans-serif; }
-.empty .s { color: var(--muted); margin-top: .25rem; max-width: 55ch; }
+.insight {{ border-left: 3px solid var(--gold); background: var(--surface); color: var(--text);
+  border-radius: 0 8px 8px 0; padding: .85rem 1.1rem; margin-bottom: .6rem; line-height: 1.55; max-width: 75ch;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03); }}
+.empty {{ border: 1.5px dashed var(--line); border-radius: 10px; padding: 2.2rem 1.5rem; text-align: left;
+  background: var(--surface); margin-bottom: .8rem; }}
+.empty .t {{ font-weight: 700; font-size: 1.1rem; font-family: 'Bricolage Grotesque', sans-serif; color: var(--ink); }}
+.empty .s {{ color: var(--muted); margin-top: .25rem; max-width: 55ch; }}
 
 /* ---------- Forms and widgets ---------- */
-[class*="st-key-card"] { background: var(--surface); border: 1px solid var(--line);
-  border-radius: 10px; padding: 1.25rem 1.4rem; }
-[data-testid="stWidgetLabel"] p { font-weight: 600; font-size: .88rem; color: var(--text); }
-[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"], textarea {
-  border-radius: 8px !important; }
-[data-testid="stForm"] { border: none; padding: 0; }
-.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
-  border-radius: 8px; font-weight: 600; padding: .55rem 1.2rem; border: 1px solid var(--line); }
+[class*="st-key-card"] {{ background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 1.25rem 1.4rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03); }}
+[data-testid="stWidgetLabel"] p {{ font-weight: 600; font-size: .88rem; color: var(--text); }}
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"], textarea {{
+  border-radius: 8px !important; }}
+[data-testid="stForm"] {{ border: none; padding: 0; }}
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{
+  border-radius: 8px; font-weight: 600; padding: .55rem 1.2rem; border: 1px solid var(--line); }}
 button[kind="primary"], button[data-testid="stBaseButton-primary"],
-button[data-testid="stBaseButton-primaryFormSubmit"] {
-  background: var(--ink); color: #fff; border: none; }
+button[data-testid="stBaseButton-primaryFormSubmit"] {{
+  background: var(--ink) !important; color: {t['btn_text']} !important; border: none !important; }}
 button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover,
-button[data-testid="stBaseButton-primaryFormSubmit"]:hover { background: #141F52; color: #fff; }
-.st-key-delete_btn button { background: var(--bad); color: #fff; border: none; }
-.st-key-delete_btn button:hover { background: #962D21; color: #fff; }
-[data-testid="stTabs"] [role="tab"] { font-weight: 600; }
-[data-testid="stDataFrame"] { border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+  background: {t['ink_hover']} !important; color: {t['btn_text']} !important; }}
+.st-key-delete_btn button {{ background: var(--bad) !important; color: #fff !important; border: none !important; }}
+.st-key-delete_btn button:hover {{ opacity: 0.9; }}
+[data-testid="stTabs"] [role="tab"] {{ font-weight: 600; }}
+[data-testid="stDataFrame"] {{ border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }}
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+{DARK_WIDGET_CSS}
+
+@media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -272,6 +407,15 @@ def inr(amount):
 
 
 def page_header(title, caption):
+    with st.container(key="top_theme"):
+        _, theme_col = st.columns([8, 1])
+        with theme_col:
+            st.selectbox(
+                "Theme",
+                list(THEMES.keys()),
+                key="theme_choice",
+                label_visibility="collapsed",
+            )
     st.markdown(
         f'<div class="page-head"><h1>{title}</h1><p>{caption}</p></div>',
         unsafe_allow_html=True,
@@ -381,34 +525,86 @@ def ledger(rows, limit=None, compact=False):
     return f'<div class="{cls}">{"".join(out)}</div>'
 
 
-def category_bars(series):
-    total = float(series.sum())
-    rows = []
-    for cat, amt in series.items():
-        pct = (float(amt) / total * 100) if total else 0
-        color = CAT_COLORS.get(cat, MUTED)
-        rows.append(
-            f'<div class="cb"><div class="cb-top">'
-            f'<span class="cb-name"><i style="background:{color}"></i>{esc(str(cat))}</span>'
-            f'<span class="cb-amt">{inr(amt)}<em>{pct:.0f}%</em></span></div>'
-            f'<div class="bar"><div class="fill" style="width:{pct:.1f}%;background:{color}"></div></div></div>'
+def balance_sparkline(stmt_df):
+    """Interactive area sparkline showing running balance progression."""
+    ordered = stmt_df.dropna(subset=["Date"]).sort_values(["Date", "ID"]).copy()
+    if len(ordered) < 2:
+        return None
+    ordered["FormattedBal"] = ordered["Balance"].apply(inr)
+    ordered["Label"] = ordered["Description"].replace("", pd.NA).fillna(ordered["Category"])
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=ordered["Date"],
+            y=ordered["Balance"],
+            mode="lines+markers",
+            line=dict(color=INK, width=2.5, shape="spline"),
+            marker=dict(size=6, color=GOLD, line=dict(color=t["surface"], width=1.5)),
+            fill="tozeroy",
+            fillcolor=t["spark_fill"],
+            customdata=ordered[["FormattedBal", "Label"]],
+            hovertemplate="<b>%{x|%d %b %Y}</b><br>%{customdata[1]}<br>Balance: <b>%{customdata[0]}</b><extra></extra>",
         )
-    return "".join(rows)
-
-
-def style_fig(fig, height=360):
+    )
     fig.update_layout(
         font=dict(family="Hanken Grotesk, sans-serif", color=TEXT),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=10, r=10, t=30, b=10),
+        margin=dict(l=5, r=5, t=10, b=5),
+        height=240,
+        showlegend=False,
+        hovermode="x unified",
+        hoverlabel=dict(
+            bgcolor=t["surface"],
+            bordercolor=INK,
+            font_family="Hanken Grotesk, sans-serif",
+            font_color=TEXT,
+        ),
+    )
+    fig.update_xaxes(showgrid=False, tickformat="%d %b", tickfont=dict(size=11, color=MUTED))
+    fig.update_yaxes(gridcolor=t["line"], zeroline=False, tickprefix="₹", tickfont=dict(size=11, color=MUTED))
+    return fig
+
+
+def style_fig(fig, height=420, time_series=False):
+    """Apply active theme styling and enhanced interactivity to analytics charts."""
+    fig.update_layout(
+        font=dict(family="Hanken Grotesk, sans-serif", color=TEXT),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=10, r=10, t=35, b=10),
         height=height,
         colorway=PALETTE,
-        legend=dict(orientation="h", y=-0.18),
-        hoverlabel=dict(font_family="Hanken Grotesk, sans-serif"),
+        hovermode="x unified" if time_series else "closest",
+        legend=dict(orientation="h", y=-0.18, font=dict(color=TEXT)),
+        hoverlabel=dict(
+            bgcolor=t["surface"],
+            bordercolor=INK,
+            font_family="Hanken Grotesk, sans-serif",
+            font_color=TEXT,
+        ),
     )
-    fig.update_xaxes(gridcolor="#E6E8E0", zeroline=False)
-    fig.update_yaxes(gridcolor="#E6E8E0", zeroline=False)
+    fig.update_xaxes(gridcolor=t["line"], zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=TEXT))
+    fig.update_yaxes(gridcolor=t["line"], zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=TEXT))
+
+    if time_series:
+        fig.update_xaxes(
+            rangeselector=dict(
+                buttons=[
+                    dict(count=1, label="1M", step="month", stepmode="backward"),
+                    dict(count=3, label="3M", step="month", stepmode="backward"),
+                    dict(count=6, label="6M", step="month", stepmode="backward"),
+                    dict(step="all", label="All"),
+                ],
+                bgcolor=t["surface"],
+                activecolor=INK,
+                bordercolor=t["line"],
+                borderwidth=1,
+                font=dict(color=TEXT, size=11),
+            ),
+            rangeslider=dict(visible=True, thickness=0.06, bgcolor=t["hover_bg"]),
+        )
     return fig
 
 
@@ -483,7 +679,6 @@ if menu == "Dashboard":
             month_hint = "Nothing spent last month"
 
         savings_rate = (balance_total / income_total * 100) if income_total > 0 else None
-        by_cat = expenses_df.groupby("Category")["Amount"].sum().sort_values(ascending=False)
 
         st.markdown(
             band(
@@ -504,18 +699,23 @@ if menu == "Dashboard":
         )
 
         st.write("")
-        left, right = st.columns([1.9, 1], gap="large")
+        left, right = st.columns([1.85, 1.05], gap="large")
 
         with left:
             section("Recent activity", "Latest 8 entries, with your running balance")
             st.markdown(ledger(statement, limit=8), unsafe_allow_html=True)
 
         with right:
-            section("Where it went", "Money out by category")
-            if by_cat.empty:
-                st.caption("No expenses recorded yet.")
+            section("Balance trajectory", "Running balance over time")
+            spark = balance_sparkline(statement)
+            if spark is not None:
+                st.plotly_chart(
+                    spark,
+                    use_container_width=True,
+                    config={"displayModeBar": False},
+                )
             else:
-                st.markdown(category_bars(by_cat), unsafe_allow_html=True)
+                st.caption("Add at least two dated transactions to view your balance trend.")
 
 
 # ------------------------------------------------------------------
@@ -638,6 +838,7 @@ elif menu == "Transaction History":
                 export.to_csv(index=False).encode("utf-8"),
                 "expense_report.csv",
                 "text/csv",
+                type="primary",
             )
 
 
@@ -747,21 +948,25 @@ elif menu == "Financial Analytics":
         with tab1:
             fig1 = category_analysis(df)
             if fig1:
-                st.plotly_chart(style_fig(fig1, 420), use_container_width=True)
+                st.plotly_chart(style_fig(fig1, 440), use_container_width=True)
             else:
                 st.info("No expense records available.")
 
         with tab2:
             fig2 = monthly_analysis(df)
             if fig2:
-                st.plotly_chart(style_fig(fig2, 420), use_container_width=True)
+                fig2.update_layout(barmode="group", bargap=0.22)
+                st.plotly_chart(style_fig(fig2, 440), use_container_width=True)
             else:
                 st.info("Not enough data for a monthly comparison yet.")
 
         with tab3:
             fig3 = spending_trend(df)
             if fig3:
-                st.plotly_chart(style_fig(fig3, 420), use_container_width=True)
+                st.plotly_chart(
+                    style_fig(fig3, 460, time_series=True),
+                    use_container_width=True,
+                )
             else:
                 st.info("Not enough data to show a trend yet.")
 
